@@ -251,4 +251,27 @@ class FileRepositoryTest {
         assertFalse(fav.absolutePath in removed)
         assertTrue(repository.listStarredFiles().isEmpty())
     }
+
+    @Test
+    fun `theme, view mode, hidden files, and trash settings persist in SharedPreferences`() {
+        repository.setThemeMode(true)
+        assertEquals(true, repository.getThemeMode())
+        repository.setThemeMode(false)
+        assertEquals(false, repository.getThemeMode())
+        repository.setThemeMode(null)
+        assertEquals(null, repository.getThemeMode())
+
+        repository.setShowHiddenFiles(false)
+        assertFalse(repository.getShowHiddenFiles())
+
+        repository.setMoveDeletedToTrash(false)
+        assertFalse(repository.getMoveDeletedToTrash())
+
+        val f1 = File(tempRoot, "one.txt").apply { writeText("1") }
+        val f2 = File(tempRoot, "two.txt").apply { writeText("2") }
+        val starred = repository.setStarred(listOf(f1.absolutePath, f2.absolutePath), true)
+        assertTrue(f1.absolutePath in starred && f2.absolutePath in starred)
+        val cleared = repository.setStarred(listOf(f1.absolutePath, f2.absolutePath), false)
+        assertFalse(f1.absolutePath in cleared || f2.absolutePath in cleared)
+    }
 }

@@ -39,7 +39,7 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     private val _fileList = MutableStateFlow<List<FileItem>>(emptyList())
     val fileList: StateFlow<List<FileItem>> = _fileList.asStateFlow()
 
-    private val _showHiddenFiles = MutableStateFlow(true)
+    private val _showHiddenFiles = MutableStateFlow(repository.getShowHiddenFiles())
     val showHiddenFiles: StateFlow<Boolean> = _showHiddenFiles.asStateFlow()
 
     private val _protectedAccessStatus = MutableStateFlow(ProtectedAccessStatus.DIRECT_ACCESS)
@@ -54,7 +54,7 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     private val _selectedItems = MutableStateFlow<Set<String>>(emptySet())
     val selectedItems: StateFlow<Set<String>> = _selectedItems.asStateFlow()
 
-    private val _viewMode = MutableStateFlow(ViewMode.LIST)
+    private val _viewMode = MutableStateFlow(repository.getViewMode())
     val viewMode: StateFlow<ViewMode> = _viewMode.asStateFlow()
 
     private val _sortOrder = MutableStateFlow(SortOrder.NAME_ASC)
@@ -120,10 +120,10 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     private val _trashTotalBytes = MutableStateFlow(0L)
     val trashTotalBytes: StateFlow<Long> = _trashTotalBytes.asStateFlow()
 
-    private val _moveDeletedToTrash = MutableStateFlow(true)
+    private val _moveDeletedToTrash = MutableStateFlow(repository.getMoveDeletedToTrash())
     val moveDeletedToTrash: StateFlow<Boolean> = _moveDeletedToTrash.asStateFlow()
 
-    private val _isDarkTheme = MutableStateFlow<Boolean?>(null)
+    private val _isDarkTheme = MutableStateFlow(repository.getThemeMode())
     val isDarkTheme: StateFlow<Boolean?> = _isDarkTheme.asStateFlow()
 
     private val _storageAnalysis = MutableStateFlow<StorageAnalysisResult?>(null)
@@ -155,19 +155,24 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun toggleTheme(currentlyDark: Boolean) {
-        _isDarkTheme.value = !currentlyDark
+        val next = !currentlyDark
+        _isDarkTheme.value = next
+        repository.setThemeMode(next)
     }
 
     fun setThemeMode(dark: Boolean?) {
         _isDarkTheme.value = dark
+        repository.setThemeMode(dark)
     }
 
     fun setViewMode(mode: ViewMode) {
         _viewMode.value = mode
+        repository.setViewMode(mode)
     }
 
     fun setMoveDeletedToTrash(enabled: Boolean) {
         _moveDeletedToTrash.value = enabled
+        repository.setMoveDeletedToTrash(enabled)
     }
 
     fun refreshDashboard() {
@@ -286,13 +291,17 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun toggleHiddenFiles() {
-        _showHiddenFiles.value = !_showHiddenFiles.value
+        val next = !_showHiddenFiles.value
+        _showHiddenFiles.value = next
+        repository.setShowHiddenFiles(next)
         reloadCurrentDirectory()
         refreshDashboard()
     }
 
     fun toggleViewMode() {
-        _viewMode.value = if (_viewMode.value == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST
+        val next = if (_viewMode.value == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST
+        _viewMode.value = next
+        repository.setViewMode(next)
     }
 
     fun setSortOrder(order: SortOrder) {
@@ -398,17 +407,16 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     fun starSelected() {
         val items = getSelectedFileItems()
         if (items.isEmpty()) return
-        var latest = _starredPaths.value
-        items.forEach { item ->
-            if (item.path !in latest) {
-                latest = repository.toggleStarred(item.path)
-            } else {
-                latest = repository.toggleStarred(item.path)
-            }
-        }
-        _starredPaths.value = latest
+        val currentStarred = _starredPaths.value
+        val allAlreadyStarred = items.all { it.path in currentStarred }
+        val targetStarState = !allAlreadyStarred
+        _starredPaths.value = repository.setStarred(items.map { it.path }, targetStarState)
         clearSelection()
-        _statusMessage.value = "Updated Starred items"
+        _statusMessage.value = if (targetStarState) {
+            "Added ${items.size} item(s) to Starred"
+        } else {
+            "Removed ${items.size} item(s) from Starred"
+        }
         loadStarredFiles()
     }
 
@@ -447,6 +455,7 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
                 _errorMessage.value = "Could not delete \"${item.name}\""
             }
             loadTrashFiles()
+            refreshDashboard()
         }
     }
 
@@ -459,6 +468,7 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
                 _errorMessage.value = "Some items could not be deleted"
             }
             loadTrashFiles()
+            refreshDashboard()
         }
     }
 

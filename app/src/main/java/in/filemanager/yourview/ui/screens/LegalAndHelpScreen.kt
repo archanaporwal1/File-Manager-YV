@@ -187,8 +187,12 @@ fun HelpAndFeedbackScreen(
             body = "Use Clean / Storage Analyzer from the drawer or bottom dock to find large files (>=10 MB) and identical SHA-256 duplicates. Tap text/code files to edit in JetBrains Mono, tap images for pinch-to-zoom preview, or long-press a file and tap Inspect to compute MD5 & SHA-256 checksums."
         ),
         PolicySection(
-            title = "5. Installing APK Packages",
-            body = "Tapping an .apk file prompts Android's system package installer via the \"Install unknown apps\" permission only when you choose to open an installer package."
+            title = "5. Light / Dark Mode & Preferences",
+            body = "Tap the sun/moon icon in the top search bar, use the Dark Mode switch in the navigation drawer, or open Settings to switch between System, Light, and Dark themes. Your theme, layout, hidden-files visibility, and Trash behavior preferences are saved locally."
+        ),
+        PolicySection(
+            title = "6. Opening & Sharing Files",
+            body = "Files tapped outside the built-in image/text/ZIP viewers are handed off via read-only FileProvider URIs to your chosen installed app using Android's Open With or Share chooser."
         )
     )
 
@@ -414,24 +418,23 @@ private fun privacyPolicySections(): List<PolicySection> = listOf(
         body = "YourView (\"we\", \"our\", \"us\") provides FileManager-YV (package: in.filemanager.yourview) as an offline-first Android file management utility. We do NOT collect, upload, store on external servers, sell, or share personal information, file names, file contents, directory listings, checksums, device identifiers, advertising IDs, or usage telemetry. FileManager-YV does not request INTERNET permission."
     ),
     PolicySection(
-        title = "2. Prominent Disclosure: Permissions & How They Are Used",
-        body = "• All Files Access (MANAGE_EXTERNAL_STORAGE, Android 11+): Required strictly for core file manager functionality—browsing internal & SD storage, viewing hidden dot-folders, copying/moving/renaming/deleting files, compressing/extracting ZIP archives, and scanning storage for large files or duplicates.\n" +
-            "• Legacy Storage (READ_EXTERNAL_STORAGE / WRITE_EXTERNAL_STORAGE, Android 8–10): Used solely for local file operations on older Android versions.\n" +
+        title = "2. Prominent Disclosure: Permissions & System APIs Used",
+        body = "• All Files Access (MANAGE_EXTERNAL_STORAGE, Android 11+): Used strictly for core file management—browsing internal & SD storage, viewing hidden dot-folders, copying/moving/renaming/deleting files, creating/extracting ZIP archives, and scanning storage for large files or duplicates.\n" +
+            "• Legacy Storage (READ_EXTERNAL_STORAGE on Android 8–12 / WRITE_EXTERNAL_STORAGE on Android 8–10): Used solely for local file operations on older Android releases.\n" +
             "• Storage Access Framework (OpenDocumentTree): Used only when you explicitly grant folder access to protected Android/data or Android/obb directories.\n" +
-            "• Package Installation (REQUEST_INSTALL_PACKAGES): Triggered solely when you tap an .apk file inside the app to hand off installation to the Android system installer.\n" +
             "• Biometrics & Device Lock (BiometricPrompt): Used exclusively by the Android OS to gate access to your Safe Folder. FileManager-YV never accesses or stores raw fingerprint, face, or PIN credentials."
     ),
     PolicySection(
         title = "3. Local Storage, Safe Folder, Trash & Retention",
-        body = "Files moved to Safe Folder or Trash remain strictly on your device inside app-private storage (filesDir). Starred bookmark paths and UI preferences (theme, view mode, hidden-files toggle) are stored locally in Android SharedPreferences. You can delete Safe Folder or Trash contents anytime inside the app, or clear all app data / uninstall FileManager-YV via Android Settings to erase all app-managed files immediately."
+        body = "Files moved to Safe Folder or Trash remain strictly on your device inside app-private storage (filesDir). Cloud auto-backup is disabled (allowBackup=false), so Safe Folder files and Trash items are never uploaded to cloud backup. Starred bookmark paths and UI preferences (Dark/Light/System theme, view mode, hidden-files toggle, Trash preference) are stored locally in Android SharedPreferences. You can delete Safe Folder or Trash items anytime inside the app, or clear all app data / uninstall FileManager-YV via Android Settings to erase them immediately."
     ),
     PolicySection(
         title = "4. Third-Party SDKs, Ads & Sharing",
-        body = "FileManager-YV contains zero third-party advertising SDKs, zero analytics trackers, and zero cloud sync SDKs. Files are only shared externally when you explicitly invoke the Share or Open With system chooser."
+        body = "FileManager-YV contains zero third-party advertising SDKs, zero analytics trackers, and zero cloud sync SDKs. Files are only shared externally via scoped read-only FileProvider URIs when you explicitly tap Open With or Share."
     ),
     PolicySection(
         title = "5. Children's Privacy & Policy Updates",
-        body = "FileManager-YV does not knowingly collect personal data from anyone, including children under 13 (or the applicable age in your jurisdiction), as no user data is transmitted off-device. Material updates to this Privacy Policy will be reflected in-app with an updated Effective Date."
+        body = "FileManager-YV does not knowingly collect personal data from anyone, including children under 13 (or the applicable age in your jurisdiction), as no user data leaves your device. Material updates to this Privacy Policy will be reflected in-app with an updated Effective Date."
     )
 )
 
@@ -446,7 +449,7 @@ private fun termsOfServiceSections(): List<PolicySection> = listOf(
     ),
     PolicySection(
         title = "3. User Responsibility & Data Backups",
-        body = "FileManager-YV performs direct operations on your device storage (including permanent deletion, batch renaming, file editing, emptying Trash, and modifying protected app directories via Android SAF). You are solely responsible for maintaining backups of critical data and verifying files—especially APK installers and system/app folders—before modifying or deleting them."
+        body = "FileManager-YV performs direct operations on your device storage (including permanent deletion, batch renaming, text editing, emptying Trash, and modifying protected app directories via Android SAF). Because cloud backup is disabled to protect your privacy, you are solely responsible for maintaining backups of critical files before modifying or permanently deleting them."
     ),
     PolicySection(
         title = "4. Intellectual Property",

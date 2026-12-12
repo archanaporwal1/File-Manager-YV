@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Menu
@@ -67,6 +69,7 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
@@ -169,11 +172,11 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.ic_launcher_yv_gold_1797088215960),
+                            painter = painterResource(id = R.drawable.ic_launcher_fg_logo),
                             contentDescription = "FileManager-YV Logo",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(38.dp)
                                 .clip(RoundedCornerShape(10.dp))
                         )
                         Spacer(modifier = Modifier.width(12.dp))
@@ -245,6 +248,32 @@ fun HomeScreen(
                         }
                     )
 
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { viewModel.toggleTheme(isDark) }
+                            .padding(horizontal = 28.dp, vertical = 10.dp)
+                            .testTag("drawer_theme_toggle"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (isDark) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "Dark Mode",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = isDark,
+                            onCheckedChange = { viewModel.setThemeMode(it) }
+                        )
+                    }
+
                     Spacer(modifier = Modifier.weight(1f))
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
 
@@ -303,11 +332,13 @@ fun HomeScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(22.dp)
                 ) {
-                    // Floating Search Pill Header matching Screenshot 1
+                    // Floating Search Pill Header with Dark/Light Theme Toggle
                     item {
                         TopSearchPillBar(
+                            isDark = isDark,
                             onMenuClick = { scope.launch { drawerState.open() } },
-                            onSearchClick = onOpenSearch
+                            onSearchClick = onOpenSearch,
+                            onToggleTheme = { viewModel.toggleTheme(isDark) }
                         )
                     }
 
@@ -616,8 +647,10 @@ private fun DrawerMenuRow(
 
 @Composable
 private fun TopSearchPillBar(
+    isDark: Boolean,
     onMenuClick: () -> Unit,
-    onSearchClick: () -> Unit
+    onSearchClick: () -> Unit,
+    onToggleTheme: () -> Unit
 ) {
     Surface(
         modifier = Modifier
@@ -653,6 +686,16 @@ private fun TopSearchPillBar(
                     .weight(1f)
                     .padding(horizontal = 6.dp)
             )
+            IconButton(
+                onClick = onToggleTheme,
+                modifier = Modifier.testTag("home_theme_toggle_button")
+            ) {
+                Icon(
+                    imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                    contentDescription = if (isDark) "Switch to Light Mode" else "Switch to Dark Mode",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
             IconButton(
                 onClick = onSearchClick,
                 modifier = Modifier.testTag("home_search_button")

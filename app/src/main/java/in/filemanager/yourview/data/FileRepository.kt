@@ -1246,6 +1246,55 @@ class FileRepository(private val context: Context) {
         return updated
     }
 
+    fun setStarred(paths: List<String>, starred: Boolean): Set<String> {
+        val updated = getStarredPaths().toMutableSet()
+        if (starred) {
+            updated.addAll(paths)
+        } else {
+            updated.removeAll(paths.toSet())
+        }
+        prefs.edit().putStringSet(KEY_STARRED_PATHS, updated).apply()
+        return updated
+    }
+
+    fun getThemeMode(): Boolean? {
+        return when (prefs.getString(KEY_THEME_MODE, "system")) {
+            "dark" -> true
+            "light" -> false
+            else -> null
+        }
+    }
+
+    fun setThemeMode(dark: Boolean?) {
+        val value = when (dark) {
+            true -> "dark"
+            false -> "light"
+            null -> "system"
+        }
+        prefs.edit().putString(KEY_THEME_MODE, value).apply()
+    }
+
+    fun getShowHiddenFiles(): Boolean = prefs.getBoolean(KEY_SHOW_HIDDEN, true)
+
+    fun setShowHiddenFiles(show: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_HIDDEN, show).apply()
+    }
+
+    fun getViewMode(): ViewMode {
+        val raw = prefs.getString(KEY_VIEW_MODE, ViewMode.LIST.name)
+        return ViewMode.entries.firstOrNull { it.name == raw } ?: ViewMode.LIST
+    }
+
+    fun setViewMode(mode: ViewMode) {
+        prefs.edit().putString(KEY_VIEW_MODE, mode.name).apply()
+    }
+
+    fun getMoveDeletedToTrash(): Boolean = prefs.getBoolean(KEY_MOVE_TO_TRASH, true)
+
+    fun setMoveDeletedToTrash(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_MOVE_TO_TRASH, enabled).apply()
+    }
+
     suspend fun listStarredFiles(): List<FileItem> = withContext(Dispatchers.IO) {
         getStarredPaths()
             .mapNotNull { path ->
@@ -1280,5 +1329,9 @@ class FileRepository(private val context: Context) {
         private const val TRASH_META = ".yv_trash_meta.json"
         private const val PREFS_NAME = "yv_file_manager_prefs"
         private const val KEY_STARRED_PATHS = "starred_paths"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_SHOW_HIDDEN = "show_hidden_files"
+        private const val KEY_VIEW_MODE = "view_mode"
+        private const val KEY_MOVE_TO_TRASH = "move_deleted_to_trash"
     }
 }

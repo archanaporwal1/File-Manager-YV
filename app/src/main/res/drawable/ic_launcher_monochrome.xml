@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Folder silhouette with shield cutout and keyhole inside 66dp safe zone; transparent exterior for Themed Icons -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M29,31H44L49,36H79C81.2,36 83,37.8 83,40V74C83,76.2 81.2,78 79,78H29C26.8,78 25,76.2 25,74V35C25,32.8 26.8,31 29,31ZM54,43L42,48.5V57.5C42,65.2 47.2,71.8 54,74C60.8,71.8 66,65.2 66,57.5V48.5L54,43Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,51.5A3.5,3.5 0 1,1 53.99,51.5ZM52.2,57.2H55.8L56.9,65H51.1Z" />
+</vector>

@@ -1,5 +1,6 @@
 package `in`.filemanager.yourview.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +62,11 @@ fun TextEditorScreen(
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+
+    BackHandler {
+        viewModel.closeTextEditor()
+        onNavigateBack()
+    }
 
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
