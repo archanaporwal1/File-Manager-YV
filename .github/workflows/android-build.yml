@@ -80,11 +80,61 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_OUT: ${{ github.workspace }}/my-upload-key.jks
         shell: bash
         run: |
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > "${{ github.workspace }}/my-upload-key.jks"
-            test -s "${{ github.workspace }}/my-upload-key.jks"
+            python3 - <<'PY'
+          import base64
+          import os
+          import re
+          import sys
+
+          raw = os.environ.get("KEYSTORE_BASE64", "")
+          out_path = os.environ["KEYSTORE_OUT"]
+
+          cleaned = re.sub(r"-----(BEGIN|END)[^-]+-----", "", raw)
+          cleaned = cleaned.strip().strip("\"'")
+          cleaned = re.sub(r"\s+", "", cleaned)
+          cleaned = cleaned.replace("-", "+").replace("_", "/")
+
+          invalid_chars = re.findall(r"[^A-Za-z0-9+/=]", cleaned)
+          if invalid_chars:
+              print(
+                  f"::error::KEYSTORE_BASE64 contains {len(invalid_chars)} invalid character(s) "
+                  f"(cleaned length: {len(cleaned)}). Re-encode with: base64 -w 0 my-upload-key.jks",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+          cleaned = cleaned.rstrip("=")
+          if len(cleaned) % 4 == 1:
+              print(
+                  f"::error::KEYSTORE_BASE64 appears truncated or malformed (length {len(cleaned)} mod 4 == 1). "
+                  "Please copy the complete Base64 string into GitHub Secret KEYSTORE_BASE64.",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+          padded = cleaned + ("=" * ((4 - len(cleaned) % 4) % 4))
+          try:
+              data = base64.b64decode(padded, validate=True)
+          except Exception as exc:
+              print(f"::error::Failed to decode KEYSTORE_BASE64 (length {len(cleaned)}): {exc}", file=sys.stderr)
+              sys.exit(1)
+
+          if len(data) < 100:
+              print(
+                  f"::error::Decoded KEYSTORE_BASE64 is only {len(data)} bytes — too small for a valid keystore.",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+          with open(out_path, "wb") as f:
+              f.write(data)
+          print(f"Decoded release keystore successfully ({len(data)} bytes).")
+          PY
+            keytool -list -keystore "$KEYSTORE_OUT" -storepass:env STORE_PASSWORD -alias upload >/dev/null
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
