@@ -1,0 +1,6 @@
+{
+  "name": "FileManager-YV",
+  "description": "Standalone Android File Manager with full storage access, hidden dot-folders, built-in SAF Android/data & obb support, Safe Folder vault, and ZIP tools.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
