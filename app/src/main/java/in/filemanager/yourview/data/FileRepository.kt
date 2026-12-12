@@ -34,6 +34,16 @@ class FileRepository(private val context: Context) {
     private val vaultMetaFile: File
         get() = File(context.filesDir, SAFE_VAULT_META)
 
+    private val trashDir: File
+        get() = File(context.filesDir, TRASH_DIR).apply { mkdirs() }
+
+    private val trashMetaFile: File
+        get() = File(context.filesDir, TRASH_META)
+
+    private val prefs by lazy {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
     private val previewCacheDir: File
         get() = File(context.externalCacheDir ?: context.cacheDir, "saf_preview").apply { mkdirs() }
 
@@ -221,14 +231,21 @@ class FileRepository(private val context: Context) {
     }
 
     suspend fun getCategoryCounts(): Map<FileCategory, Int> = withContext(Dispatchers.IO) {
+        getCategorySummaries().mapValues { it.value.count }
+    }
+
+    suspend fun getCategorySummaries(): Map<FileCategory, CategorySummary> = withContext(Dispatchers.IO) {
         val cr = context.contentResolver
         mapOf(
-            FileCategory.IMAGES to queryMediaCount(cr, MediaStore.Images.Media.EXTERNAL_CONTENT_URI),
-            FileCategory.VIDEOS to queryMediaCount(cr, MediaStore.Video.Media.EXTERNAL_CONTENT_URI),
-            FileCategory.AUDIO to queryMediaCount(cr, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI),
-            FileCategory.DOCUMENTS to queryDocumentsCount(cr),
-            FileCategory.DOWNLOADS to countDownloadsDirectory(),
-            FileCategory.APKS to queryApkCount(cr)
+            FileCategory.IMAGES to queryMediaSummary(cr, MediaStore.Images.Media.EXTERNAL_CONTENT_URI),
+            FileCategory.VIDEOS to queryMediaSummary(cr, MediaStore.Video.Media.EXTERNAL_CONTENT_URI),
+            FileCategory.AUDIO to queryMediaSummary(cr, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI),
+            FileCategory.DOCUMENTS to queryFilesSummaryByExtensions(
+                cr,
+                listOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv")
+            ),
+            FileCategory.DOWNLOADS to summarizeDownloadsDirectory(),
+            FileCategory.APKS to queryFilesSummaryByExtensions(cr, listOf("apk", "apks", "xapk"))
         )
     }
 
@@ -613,41 +630,70 @@ class FileRepository(private val context: Context) {
         return if (idx > 0) appFilesPath.substring(0, idx) else null
     }
 
-    private fun queryMediaCount(cr: ContentResolver, uri: Uri): Int {
+    private fun queryMediaSummary(cr: ContentResolver, uri: Uri): CategorySummary {
         return try {
-            cr.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.count } ?: 0
+            var count = 0
+            var totalBytes = 0L
+            cr.query(uri, arrayOf(MediaStore.MediaColumns.SIZE), null, null, null)?.use { cursor ->
+                val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                while (cursor.moveToNext()) {
+                    count++
+                    if (sizeCol != -1) {
+                        totalBytes += cursor.getLong(sizeCol).coerceAtLeast(0L)
+                    }
+                }
+            }
+            CategorySummary(count = count, totalBytes = totalBytes)
         } catch (_: Throwable) {
-            0
+            CategorySummary()
         }
     }
 
-    private fun queryDocumentsCount(cr: ContentResolver): Int {
-        val docExts = listOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv")
-        return queryFilesCountByExtensions(cr, docExts)
-    }
-
-    private fun queryApkCount(cr: ContentResolver): Int {
-        return queryFilesCountByExtensions(cr, listOf("apk", "apks", "xapk"))
-    }
-
-    private fun countDownloadsDirectory(): Int {
+    private fun summarizeDownloadsDirectory(): CategorySummary {
         return try {
             val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            dir.listFiles()?.size ?: 0
+            val files = dir.listFiles() ?: return CategorySummary()
+            var totalBytes = 0L
+            for (f in files) {
+                totalBytes += computeDirectoryOrFileSize(f)
+            }
+            CategorySummary(count = files.size, totalBytes = totalBytes)
         } catch (_: Throwable) {
-            0
+            CategorySummary()
         }
     }
 
-    private fun queryFilesCountByExtensions(cr: ContentResolver, extensions: List<String>): Int {
+    private fun computeDirectoryOrFileSize(file: File): Long {
+        if (!file.exists()) return 0L
+        if (!file.isDirectory) return file.length()
+        return file.listFiles()?.sumOf { computeDirectoryOrFileSize(it) } ?: 0L
+    }
+
+    private fun queryFilesSummaryByExtensions(cr: ContentResolver, extensions: List<String>): CategorySummary {
         val uri = MediaStore.Files.getContentUri("external")
         val placeholders = extensions.joinToString(" OR ") { "${MediaStore.Files.FileColumns.DATA} LIKE ?" }
         val args = extensions.map { "%.$it" }.toTypedArray()
         return try {
-            cr.query(uri, arrayOf(MediaStore.Files.FileColumns._ID), placeholders, args, null)
-                ?.use { it.count } ?: 0
+            var count = 0
+            var totalBytes = 0L
+            cr.query(
+                uri,
+                arrayOf(MediaStore.Files.FileColumns.SIZE),
+                placeholders,
+                args,
+                null
+            )?.use { cursor ->
+                val sizeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
+                while (cursor.moveToNext()) {
+                    count++
+                    if (sizeCol != -1) {
+                        totalBytes += cursor.getLong(sizeCol).coerceAtLeast(0L)
+                    }
+                }
+            }
+            CategorySummary(count = count, totalBytes = totalBytes)
         } catch (_: Throwable) {
-            0
+            CategorySummary()
         }
     }
 
@@ -1067,11 +1113,172 @@ class FileRepository(private val context: Context) {
         }
     }
 
+    suspend fun listTrashFiles(): List<FileItem> = withContext(Dispatchers.IO) {
+        trashDir.listFiles()
+            ?.filter { it.name != TRASH_META }
+            ?.map { it.toFileItem() }
+            ?.sortedByDescending { it.lastModified }
+            .orEmpty()
+    }
+
+    suspend fun getTrashTotalBytes(): Long = withContext(Dispatchers.IO) {
+        trashDir.listFiles()
+            ?.filter { it.name != TRASH_META }
+            ?.sumOf { computeDirectoryOrFileSize(it) }
+            ?: 0L
+    }
+
+    suspend fun moveToTrash(items: List<FileItem>): Boolean = withContext(Dispatchers.IO) {
+        val meta = readJsonMeta(trashMetaFile)
+        var allOk = true
+        for (item in items) {
+            val targetName = resolveUniqueName(trashDir.absolutePath, item.name, item.isDirectory, useSaf = false)
+            val target = File(trashDir, targetName)
+            val moved = if (shouldUseSaf(item.path)) {
+                val copied = SafStorageHelper.copySafToLocal(context, item.path, target)
+                if (copied) SafStorageHelper.deleteFile(context, item.path) else false
+            } else {
+                val src = File(item.path)
+                if (src.renameTo(target)) {
+                    true
+                } else {
+                    val copied = copyLocal(src, target)
+                    if (copied) {
+                        if (src.isDirectory) src.deleteRecursively() else src.delete()
+                    } else {
+                        false
+                    }
+                }
+            }
+            if (moved) {
+                meta.put(target.name, item.path)
+            } else {
+                allOk = false
+            }
+        }
+        writeJsonMeta(trashMetaFile, meta)
+        allOk
+    }
+
+    suspend fun restoreFromTrash(items: List<FileItem>): Boolean = withContext(Dispatchers.IO) {
+        val meta = readJsonMeta(trashMetaFile)
+        val fallbackDir = File(getInternalStoragePath(), "Restored").apply { mkdirs() }
+        var allOk = true
+        for (item in items) {
+            val src = File(item.path)
+            if (!src.exists()) {
+                allOk = false
+                continue
+            }
+            val originalPath = meta.optString(item.name, "")
+            val targetDir = if (originalPath.isNotEmpty()) {
+                File(originalPath).parentFile ?: fallbackDir
+            } else {
+                fallbackDir
+            }
+            val destPath = targetDir.absolutePath
+            val destSaf = shouldUseSaf(destPath)
+            val targetName = resolveUniqueName(destPath, item.name, item.isDirectory, useSaf = destSaf)
+            val restored = if (destSaf) {
+                if (SafStorageHelper.copyLocalToSaf(context, src, destPath, targetName)) {
+                    if (src.isDirectory) src.deleteRecursively() else src.delete()
+                } else {
+                    false
+                }
+            } else {
+                targetDir.mkdirs()
+                val targetFile = File(destPath, targetName)
+                if (src.renameTo(targetFile)) {
+                    true
+                } else {
+                    val copied = copyLocal(src, targetFile)
+                    if (copied) {
+                        if (src.isDirectory) src.deleteRecursively() else src.delete()
+                    } else {
+                        false
+                    }
+                }
+            }
+            if (restored) {
+                meta.remove(item.name)
+            } else {
+                allOk = false
+            }
+        }
+        writeJsonMeta(trashMetaFile, meta)
+        allOk
+    }
+
+    suspend fun deleteFromTrash(items: List<FileItem>): Boolean = withContext(Dispatchers.IO) {
+        val meta = readJsonMeta(trashMetaFile)
+        var allOk = true
+        for (item in items) {
+            val file = File(item.path)
+            val ok = if (file.isDirectory) file.deleteRecursively() else file.delete()
+            if (ok) meta.remove(item.name) else allOk = false
+        }
+        writeJsonMeta(trashMetaFile, meta)
+        allOk
+    }
+
+    suspend fun emptyTrash(): Boolean = withContext(Dispatchers.IO) {
+        var allOk = true
+        trashDir.listFiles()?.forEach { file ->
+            val ok = if (file.isDirectory) file.deleteRecursively() else file.delete()
+            if (!ok) allOk = false
+        }
+        writeJsonMeta(trashMetaFile, JSONObject())
+        allOk
+    }
+
+    fun getStarredPaths(): Set<String> {
+        return prefs.getStringSet(KEY_STARRED_PATHS, emptySet())?.toSet().orEmpty()
+    }
+
+    fun toggleStarred(path: String): Set<String> {
+        val updated = getStarredPaths().toMutableSet()
+        if (path in updated) {
+            updated.remove(path)
+        } else {
+            updated.add(path)
+        }
+        prefs.edit().putStringSet(KEY_STARRED_PATHS, updated).apply()
+        return updated
+    }
+
+    suspend fun listStarredFiles(): List<FileItem> = withContext(Dispatchers.IO) {
+        getStarredPaths()
+            .mapNotNull { path ->
+                val f = File(path)
+                if (f.exists()) f.toFileItem() else null
+            }
+            .sortedBy { it.name.lowercase(Locale.ROOT) }
+    }
+
+    private fun readJsonMeta(file: File): JSONObject {
+        return try {
+            if (file.exists()) JSONObject(file.readText()) else JSONObject()
+        } catch (_: Throwable) {
+            JSONObject()
+        }
+    }
+
+    private fun writeJsonMeta(file: File, meta: JSONObject) {
+        try {
+            file.writeText(meta.toString())
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun ByteArray.toHexString(): String =
         joinToString("") { "%02x".format(it) }
 
     companion object {
         private const val SAFE_VAULT_DIR = "safe_vault"
         private const val SAFE_VAULT_META = ".safe_vault_meta.json"
+        private const val TRASH_DIR = "yv_trash"
+        private const val TRASH_META = ".yv_trash_meta.json"
+        private const val PREFS_NAME = "yv_file_manager_prefs"
+        private const val KEY_STARRED_PATHS = "starred_paths"
     }
 }

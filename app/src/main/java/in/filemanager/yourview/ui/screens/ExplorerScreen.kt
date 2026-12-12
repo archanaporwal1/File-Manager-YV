@@ -70,6 +70,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -158,6 +159,7 @@ fun ExplorerScreen(
     val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
     val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
     val clipboard by viewModel.clipboard.collectAsStateWithLifecycle()
+    val moveDeletedToTrash by viewModel.moveDeletedToTrash.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
@@ -376,6 +378,7 @@ fun ExplorerScreen(
                         onRename = { showRenameDialog = true },
                         onBatchRename = { showBatchRenameDialog = true },
                         onInspect = { viewModel.inspectSelectedFile() },
+                        onStar = { viewModel.starSelected() },
                         onCompress = { showZipDialog = true },
                         onMoveToSafeFolder = { viewModel.moveSelectedToSafeFolder() },
                         onShare = {
@@ -622,8 +625,24 @@ fun ExplorerScreen(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete ${selectedItems.size} item(s)?") },
-            text = { Text("Selected files and folders will be permanently deleted.") },
+            title = {
+                Text(
+                    if (moveDeletedToTrash) {
+                        "Move ${selectedItems.size} item(s) to Trash?"
+                    } else {
+                        "Delete ${selectedItems.size} item(s)?"
+                    }
+                )
+            },
+            text = {
+                Text(
+                    if (moveDeletedToTrash) {
+                        "Items moved to Trash can be restored or permanently emptied later from the Trash screen."
+                    } else {
+                        "Selected files and folders will be permanently deleted."
+                    }
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -632,7 +651,7 @@ fun ExplorerScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Delete")
+                    Text(if (moveDeletedToTrash) "Move to Trash" else "Delete")
                 }
             },
             dismissButton = {
@@ -1008,6 +1027,7 @@ private fun MultiSelectActionBar(
     onRename: () -> Unit,
     onBatchRename: () -> Unit,
     onInspect: () -> Unit,
+    onStar: () -> Unit,
     onCompress: () -> Unit,
     onMoveToSafeFolder: () -> Unit,
     onShare: () -> Unit
@@ -1028,6 +1048,7 @@ private fun MultiSelectActionBar(
             ActionBarButton(Icons.Rounded.ContentCopy, "Copy", onClick = onCopy)
             ActionBarButton(Icons.AutoMirrored.Rounded.DriveFileMove, "Move", onClick = onMove)
             ActionBarButton(Icons.Rounded.Delete, "Delete", onClick = onDelete)
+            ActionBarButton(Icons.Rounded.Star, "Star", onClick = onStar)
             if (singleSelection) {
                 ActionBarButton(Icons.Rounded.DriveFileRenameOutline, "Rename", onClick = onRename)
                 ActionBarButton(Icons.Rounded.Fingerprint, "Inspect", onClick = onInspect)

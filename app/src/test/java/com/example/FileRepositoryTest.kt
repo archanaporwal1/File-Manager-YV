@@ -204,4 +204,51 @@ class FileRepositoryTest {
             result.reclaimableDuplicateBytes
         )
     }
+
+    @Test
+    fun `moveToTrash, restoreFromTrash, and emptyTrash behave reliably`() = runTest {
+        val disposable = File(tempRoot, "temp_doc.txt").apply {
+            writeText("trashable-payload")
+        }
+        val item = FileItem(
+            name = disposable.name,
+            path = disposable.absolutePath,
+            isDirectory = false,
+            size = disposable.length(),
+            lastModified = disposable.lastModified(),
+            mimeType = "text/plain",
+            extension = "txt"
+        )
+
+        assertTrue(repository.moveToTrash(listOf(item)))
+        assertFalse(disposable.exists())
+        val trashed = repository.listTrashFiles()
+        assertTrue(trashed.any { it.name == "temp_doc.txt" })
+        assertTrue(repository.getTrashTotalBytes() >= "trashable-payload".length)
+
+        val trashEntry = trashed.first { it.name == "temp_doc.txt" }
+        assertTrue(repository.restoreFromTrash(listOf(trashEntry)))
+        assertTrue(disposable.exists())
+        assertEquals("trashable-payload", disposable.readText())
+
+        assertTrue(repository.moveToTrash(listOf(item)))
+        assertTrue(repository.emptyTrash())
+        assertTrue(repository.listTrashFiles().isEmpty())
+        assertEquals(0L, repository.getTrashTotalBytes())
+    }
+
+    @Test
+    fun `toggleStarred persists and lists starred files`() = runTest {
+        val fav = File(tempRoot, "favorite.md").apply { writeText("# Starred") }
+        val updated = repository.toggleStarred(fav.absolutePath)
+        assertTrue(fav.absolutePath in updated)
+
+        val starredList = repository.listStarredFiles()
+        assertEquals(1, starredList.size)
+        assertEquals("favorite.md", starredList.first().name)
+
+        val removed = repository.toggleStarred(fav.absolutePath)
+        assertFalse(fav.absolutePath in removed)
+        assertTrue(repository.listStarredFiles().isEmpty())
+    }
 }

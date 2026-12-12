@@ -34,6 +34,11 @@ enum class FileCategory(val displayName: String) {
     APKS("APKs")
 }
 
+data class CategorySummary(
+    val count: Int = 0,
+    val totalBytes: Long = 0L
+)
+
 enum class AnalysisBucket(val label: String) {
     IMAGES("Images"),
     VIDEOS("Videos"),

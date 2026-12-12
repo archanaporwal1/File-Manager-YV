@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import `in`.filemanager.yourview.data.BreadcrumbItem
+import `in`.filemanager.yourview.data.CategorySummary
 import `in`.filemanager.yourview.data.ClipboardAction
 import `in`.filemanager.yourview.data.ClipboardState
 import `in`.filemanager.yourview.data.FileCategory
@@ -77,6 +78,9 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     private val _categoryCounts = MutableStateFlow<Map<FileCategory, Int>>(emptyMap())
     val categoryCounts: StateFlow<Map<FileCategory, Int>> = _categoryCounts.asStateFlow()
 
+    private val _categorySummaries = MutableStateFlow<Map<FileCategory, CategorySummary>>(emptyMap())
+    val categorySummaries: StateFlow<Map<FileCategory, CategorySummary>> = _categorySummaries.asStateFlow()
+
     private val _recentFiles = MutableStateFlow<List<FileItem>>(emptyList())
     val recentFiles: StateFlow<List<FileItem>> = _recentFiles.asStateFlow()
 
@@ -103,6 +107,21 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
 
     private val _isSafeFolderUnlocked = MutableStateFlow(false)
     val isSafeFolderUnlocked: StateFlow<Boolean> = _isSafeFolderUnlocked.asStateFlow()
+
+    private val _starredPaths = MutableStateFlow(repository.getStarredPaths())
+    val starredPaths: StateFlow<Set<String>> = _starredPaths.asStateFlow()
+
+    private val _starredFiles = MutableStateFlow<List<FileItem>>(emptyList())
+    val starredFiles: StateFlow<List<FileItem>> = _starredFiles.asStateFlow()
+
+    private val _trashFiles = MutableStateFlow<List<FileItem>>(emptyList())
+    val trashFiles: StateFlow<List<FileItem>> = _trashFiles.asStateFlow()
+
+    private val _trashTotalBytes = MutableStateFlow(0L)
+    val trashTotalBytes: StateFlow<Long> = _trashTotalBytes.asStateFlow()
+
+    private val _moveDeletedToTrash = MutableStateFlow(true)
+    val moveDeletedToTrash: StateFlow<Boolean> = _moveDeletedToTrash.asStateFlow()
 
     private val _isDarkTheme = MutableStateFlow<Boolean?>(null)
     val isDarkTheme: StateFlow<Boolean?> = _isDarkTheme.asStateFlow()
@@ -139,15 +158,31 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
         _isDarkTheme.value = !currentlyDark
     }
 
+    fun setThemeMode(dark: Boolean?) {
+        _isDarkTheme.value = dark
+    }
+
+    fun setViewMode(mode: ViewMode) {
+        _viewMode.value = mode
+    }
+
+    fun setMoveDeletedToTrash(enabled: Boolean) {
+        _moveDeletedToTrash.value = enabled
+    }
+
     fun refreshDashboard() {
         viewModelScope.launch {
             refreshProtectedAccessStatus()
             _storageVolumes.value = repository.getStorageVolumes()
-            _categoryCounts.value = repository.getCategoryCounts()
+            val summaries = repository.getCategorySummaries()
+            _categorySummaries.value = summaries
+            _categoryCounts.value = summaries.mapValues { it.value.count }
             _recentFiles.value = repository.getRecentFiles(
-                limit = 5,
+                limit = 10,
                 showHiddenFiles = _showHiddenFiles.value
             )
+            _starredPaths.value = repository.getStarredPaths()
+            _trashTotalBytes.value = repository.getTrashTotalBytes()
         }
     }
 
@@ -314,20 +349,116 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun deleteSelected() {
+    fun deleteSelected(forcePermanent: Boolean = false) {
         val items = getSelectedFileItems()
         if (items.isEmpty()) return
+        val useTrash = _moveDeletedToTrash.value && !forcePermanent
         viewModelScope.launch {
             _isLoading.value = true
-            val ok = repository.deleteFiles(items)
+            val ok = if (useTrash) {
+                repository.moveToTrash(items)
+            } else {
+                repository.deleteFiles(items)
+            }
             clearSelection()
             if (ok) {
-                _statusMessage.value = "Deleted ${items.size} item(s)"
+                _statusMessage.value = if (useTrash) {
+                    "Moved ${items.size} item(s) to Trash"
+                } else {
+                    "Deleted ${items.size} item(s)"
+                }
             } else {
-                _errorMessage.value = "Some items could not be deleted"
+                _errorMessage.value = "Some items could not be removed"
             }
             reloadCurrentDirectory()
             refreshDashboard()
+        }
+    }
+
+    fun moveFileToTrash(item: FileItem) {
+        viewModelScope.launch {
+            val ok = repository.moveToTrash(listOf(item))
+            if (ok) {
+                _statusMessage.value = "Moved \"${item.name}\" to Trash"
+                refreshDashboard()
+            } else {
+                _errorMessage.value = "Could not move \"${item.name}\" to Trash"
+            }
+        }
+    }
+
+    fun toggleStar(path: String) {
+        val updated = repository.toggleStarred(path)
+        _starredPaths.value = updated
+        val starred = path in updated
+        _statusMessage.value = if (starred) "Added to Starred" else "Removed from Starred"
+        loadStarredFiles()
+    }
+
+    fun starSelected() {
+        val items = getSelectedFileItems()
+        if (items.isEmpty()) return
+        var latest = _starredPaths.value
+        items.forEach { item ->
+            if (item.path !in latest) {
+                latest = repository.toggleStarred(item.path)
+            } else {
+                latest = repository.toggleStarred(item.path)
+            }
+        }
+        _starredPaths.value = latest
+        clearSelection()
+        _statusMessage.value = "Updated Starred items"
+        loadStarredFiles()
+    }
+
+    fun loadStarredFiles() {
+        viewModelScope.launch {
+            _starredFiles.value = repository.listStarredFiles()
+        }
+    }
+
+    fun loadTrashFiles() {
+        viewModelScope.launch {
+            _trashFiles.value = repository.listTrashFiles()
+            _trashTotalBytes.value = repository.getTrashTotalBytes()
+        }
+    }
+
+    fun restoreFromTrash(item: FileItem) {
+        viewModelScope.launch {
+            val ok = repository.restoreFromTrash(listOf(item))
+            if (ok) {
+                _statusMessage.value = "Restored \"${item.name}\""
+            } else {
+                _errorMessage.value = "Could not restore \"${item.name}\""
+            }
+            loadTrashFiles()
+            refreshDashboard()
+        }
+    }
+
+    fun deleteFromTrash(item: FileItem) {
+        viewModelScope.launch {
+            val ok = repository.deleteFromTrash(listOf(item))
+            if (ok) {
+                _statusMessage.value = "Permanently deleted \"${item.name}\""
+            } else {
+                _errorMessage.value = "Could not delete \"${item.name}\""
+            }
+            loadTrashFiles()
+        }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch {
+            val ok = repository.emptyTrash()
+            if (ok) {
+                _statusMessage.value = "Trash emptied"
+            } else {
+                _errorMessage.value = "Some items could not be deleted"
+            }
+            loadTrashFiles()
         }
     }
 

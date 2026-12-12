@@ -8,12 +8,18 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import `in`.filemanager.yourview.ui.components.FileUtils
 import `in`.filemanager.yourview.ui.screens.ExplorerScreen
+import `in`.filemanager.yourview.ui.screens.HelpAndFeedbackScreen
 import `in`.filemanager.yourview.ui.screens.HomeScreen
+import `in`.filemanager.yourview.ui.screens.LegalDocType
+import `in`.filemanager.yourview.ui.screens.LegalDocumentScreen
 import `in`.filemanager.yourview.ui.screens.PermissionScreen
 import `in`.filemanager.yourview.ui.screens.SafeFolderScreen
 import `in`.filemanager.yourview.ui.screens.SearchScreen
+import `in`.filemanager.yourview.ui.screens.SettingsScreen
+import `in`.filemanager.yourview.ui.screens.StarredScreen
 import `in`.filemanager.yourview.ui.screens.StorageAnalyzerScreen
 import `in`.filemanager.yourview.ui.screens.TextEditorScreen
+import `in`.filemanager.yourview.ui.screens.TrashScreen
 import `in`.filemanager.yourview.viewmodel.FileManagerViewModel
 import kotlinx.serialization.Serializable
 
@@ -37,6 +43,24 @@ object StorageAnalyzerRoute
 
 @Serializable
 object TextEditorRoute
+
+@Serializable
+object TrashRoute
+
+@Serializable
+object StarredRoute
+
+@Serializable
+object SettingsRoute
+
+@Serializable
+object HelpRoute
+
+@Serializable
+object PrivacyPolicyRoute
+
+@Serializable
+object TermsOfServiceRoute
 
 @Composable
 fun AppNavigation(
@@ -84,6 +108,24 @@ fun AppNavigation(
                 },
                 onOpenStorageAnalyzer = {
                     navController.navigate(StorageAnalyzerRoute)
+                },
+                onOpenTrash = {
+                    navController.navigate(TrashRoute)
+                },
+                onOpenStarred = {
+                    navController.navigate(StarredRoute)
+                },
+                onOpenSettings = {
+                    navController.navigate(SettingsRoute)
+                },
+                onOpenHelp = {
+                    navController.navigate(HelpRoute)
+                },
+                onOpenPrivacyPolicy = {
+                    navController.navigate(PrivacyPolicyRoute)
+                },
+                onOpenTermsOfService = {
+                    navController.navigate(TermsOfServiceRoute)
                 },
                 onRequestPermissionScreen = {
                     navController.navigate(PermissionRoute)
@@ -144,6 +186,80 @@ fun AppNavigation(
         composable<TextEditorRoute> {
             TextEditorScreen(
                 viewModel = viewModel,
+                onNavigateBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable<TrashRoute> {
+            TrashScreen(
+                viewModel = viewModel,
+                onNavigateBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable<StarredRoute> {
+            StarredScreen(
+                viewModel = viewModel,
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onOpenFolder = { folderPath ->
+                    viewModel.navigateTo(folderPath)
+                    navController.navigate(ExplorerRoute) {
+                        popUpTo(HomeRoute)
+                    }
+                }
+            )
+        }
+
+        composable<SettingsRoute> {
+            SettingsScreen(
+                viewModel = viewModel,
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onOpenHelp = {
+                    navController.navigate(HelpRoute)
+                },
+                onOpenPrivacyPolicy = {
+                    navController.navigate(PrivacyPolicyRoute)
+                },
+                onOpenTermsOfService = {
+                    navController.navigate(TermsOfServiceRoute)
+                }
+            )
+        }
+
+        composable<HelpRoute> {
+            HelpAndFeedbackScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onOpenPrivacyPolicy = {
+                    navController.navigate(PrivacyPolicyRoute)
+                },
+                onOpenTermsOfService = {
+                    navController.navigate(TermsOfServiceRoute)
+                }
+            )
+        }
+
+        composable<PrivacyPolicyRoute> {
+            LegalDocumentScreen(
+                docType = LegalDocType.PRIVACY_POLICY,
+                onNavigateBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable<TermsOfServiceRoute> {
+            LegalDocumentScreen(
+                docType = LegalDocType.TERMS_OF_SERVICE,
                 onNavigateBack = {
                     navController.popBackStack()
                 }
