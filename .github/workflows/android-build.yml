@@ -3,14 +3,17 @@ name: Android CI & Release Build (FileManager-YV)
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build-and-sign:
-    name: Test, Debug & Signed Release APK/AAB
+    name: Test, Build & Publish APK to GitHub Release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -53,25 +56,59 @@ jobs:
         if: always()
         run: rm -f "${{ github.workspace }}/my-upload-key.jks"
 
-      - name: Upload Debug APK
+      - name: Stage Release Assets
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          cp app/build/outputs/apk/debug/*.apk release-assets/FileManager-YV-debug.apk
+          if ls app/build/outputs/apk/release/*.apk 1> /dev/null 2>&1; then
+            cp app/build/outputs/apk/release/*.apk release-assets/FileManager-YV-release.apk
+          fi
+          if ls app/build/outputs/bundle/release/*.aab 1> /dev/null 2>&1; then
+            cp app/build/outputs/bundle/release/*.aab release-assets/FileManager-YV-release.aab
+          fi
+          ls -lh release-assets/
+
+      - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: FileManager-YV-Debug-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: release-assets/FileManager-YV-debug.apk
           if-no-files-found: warn
 
-      - name: Upload Signed Release APK
+      - name: Upload Signed Release APK Artifact
         if: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: FileManager-YV-Release-APK
-          path: app/build/outputs/apk/release/*.apk
+          path: release-assets/FileManager-YV-release.apk
           if-no-files-found: error
 
-      - name: Upload Signed Release AAB
+      - name: Upload Signed Release AAB Artifact
         if: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: FileManager-YV-Release-AAB
-          path: app/build/outputs/bundle/release/*.aab
+          path: release-assets/FileManager-YV-release.aab
           if-no-files-found: error
+
+      - name: Publish APK to GitHub Release
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="v1.0.${{ github.run_number }}"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --target "${{ github.sha }}" \
+              --title "FileManager-YV $TAG" \
+              --generate-notes
+          fi
